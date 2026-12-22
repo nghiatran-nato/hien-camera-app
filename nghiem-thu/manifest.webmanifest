@@ -1,0 +1,12 @@
+{
+  "name": "Hi-en Nghiệm thu",
+  "short_name": "Nghiệm thu",
+  "lang": "vi",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "theme_color": "#EA6938",
+  "background_color": "#FFFFFF",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
