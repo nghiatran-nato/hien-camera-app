@@ -272,6 +272,14 @@ details label>span { position:static!important; clip-path:none!important; width:
 #toast.ok,#toast.error { display:flex; align-items:center; gap:10px; background:var(--text) }
 #toast.ok svg { color:#6ee7b7 }
 #toast.error { background:#a42736 }
+.policies>button { display:block; white-space:normal; width:100%; text-align:left; border:0; border-radius:0; background:none; padding:18px 22px; font-weight:400 }
+.policies>button+button { border-top:1px solid #edf1f5 }
+.policies>button:hover { background:var(--bg) }
+.policies span:first-child { display:flex; justify-content:space-between; align-items:flex-start; gap:12px }
+.policies strong { min-width:0; font-size:15px; line-height:1.45 }
+.policies p { margin:6px 0 0; line-height:1.55; white-space:pre-line; color:var(--text); overflow-wrap:anywhere }
+.policies .tag { flex:none }
+.narrowOnly { display:none }
 @media(min-width:1500px) {
   main { padding-top:42px }
   .metric { padding:18px 24px }
@@ -319,7 +327,8 @@ details label>span { position:static!important; clip-path:none!important; width:
   aside { inset:auto 0 0; width:100%; padding:5px 2px calc(6px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); box-shadow:0 -2px 14px #0f172a06 }
   aside>:not(nav),aside>.brand,aside>.owner,aside>.skyline,nav a:last-child:before { display:none }
   nav { grid-template-columns:repeat(7,minmax(0,1fr)); gap:1px }
-  nav .full { display:none }
+  nav .full,nav .wideOnly { display:none }
+  .narrowOnly { display:inline-flex }
   nav .short { display:block }
   nav a,nav a:last-child { flex-direction:column; margin:0; padding:7px 0; gap:5px; font-size:clamp(9px,2.45vw,12px); text-align:center; letter-spacing:-.02em; white-space:nowrap }
   #toast { bottom:96px }
@@ -484,6 +493,7 @@ details label>span { position:static!important; clip-path:none!important; width:
     <section data-man="khach" hidden></section>
     <section data-man="san-pham" hidden></section>
     <section data-man="bao-hanh" hidden></section>
+    <section data-man="chinh-sach" hidden></section>
     <section data-man="cai-dat" hidden></section>
   </main>
   <dialog id="panel" aria-labelledby="panelTitle"></dialog>
@@ -2800,6 +2810,7 @@ var HienCore = (function () {
   'use strict';
 
   // ---------- Danh mục cố định ----------
+  var TRANG_THAI_CHINH_SACH = ['Đã chốt', 'Chưa chốt', 'Ngừng dùng'];
   var TINH_TRANG_KHACH = ['Mới', 'Đã báo giá', 'Đang thương lượng', 'Đã chốt', 'Đã lắp đặt', 'Chăm sóc sau bán', 'Tạm dừng', 'Huỷ'];
   var PHAN_LOAI_KHACH = ['Nhà ở', 'Cửa hàng', 'Văn phòng', 'Nhà xưởng / Kho', 'Quán ăn / Cà phê', 'Trường học', 'Khác'];
   var NGUON_KHACH = ['Zalo', 'Facebook', 'Website', 'Điện thoại', 'Giới thiệu', 'Khách cũ', 'Khác'];
@@ -3109,7 +3120,7 @@ var HienCore = (function () {
   }
 
   return {
-    TINH_TRANG_KHACH: TINH_TRANG_KHACH, PHAN_LOAI_KHACH: PHAN_LOAI_KHACH, NGUON_KHACH: NGUON_KHACH,
+    TRANG_THAI_CHINH_SACH: TRANG_THAI_CHINH_SACH, TINH_TRANG_KHACH: TINH_TRANG_KHACH, PHAN_LOAI_KHACH: PHAN_LOAI_KHACH, NGUON_KHACH: NGUON_KHACH,
     TRANG_THAI_BAO_GIA: TRANG_THAI_BAO_GIA, TRANG_THAI_BAO_HANH: TRANG_THAI_BAO_HANH,
     LOAI_SAN_PHAM: LOAI_SAN_PHAM, LOAI_CO_BAO_HANH: LOAI_CO_BAO_HANH,
     lamTron: lamTron, dinhDangTien: dinhDangTien, tinhBaoGia: tinhBaoGia, docSoTien: docSoTien,
@@ -3144,7 +3155,8 @@ var HienActions = (function () {
     NghiemThu: ['ma', 'maBG', 'maKH', 'ngay', 'kyThuat', 'ungDungXem', 'taiKhoanXem', 'cheDoLuu', 'anh', 'chuKy', 'lichBaoTri', 'trangThai', 'linkXem', 'ipThietBi', 'soDoDay', 'banGiao'],
     HoaDon: ['ma', 'maBG', 'phienBan', 'maKH', 'ngay', 'tong', 'daThu', 'conLai', 'hinhThuc', 'ghiChu', 'linkXem', 'capNhat'],
     LichSu: ['thoiGian', 'nguoi', 'bang', 'ma', 'hanhDong', 'noiDung'],
-    CaiDat: ['khoa', 'giaTri']
+    CaiDat: ['khoa', 'giaTri'],
+    ChinhSach: ['ma', 'tieuDe', 'noiDung', 'trangThai', 'ghiChu', 'capNhat']
   };
 
   var CAI_DAT_MAC_DINH = {
@@ -3561,6 +3573,23 @@ var HienActions = (function () {
     }
 
     var CHI_DOC = /^(tongQuan|caiDat\.lay|[a-zA-Z]+\.(ds|chiTiet))$/;
+    /** Quy định bán hàng nội bộ: không in ra báo giá, không gửi khách; thôi dùng thì đổi trạng thái, không xoá. */
+    function chinhSachDs() { return kho.ds('ChinhSach'); }
+    function chinhSachLuu(p) {
+      var cu = p.ma ? kho.ds('ChinhSach').filter(function (x) { return x.ma === p.ma; })[0] : null;
+      if (p.ma && !cu) throw new Error('Không thấy chính sách ' + p.ma);
+      var o = chonCot('ChinhSach', Object.assign({ noiDung: '', ghiChu: '', trangThai: 'Chưa chốt' }, cu, p, { capNhat: mt.bayGio() }));
+      o.tieuDe = String(o.tieuDe || '').trim();
+      if (!o.tieuDe) throw new Error('Nhập tên chính sách');
+      if (C.TRANG_THAI_CHINH_SACH.indexOf(o.trangThai) < 0) throw new Error('Trạng thái không hợp lệ');
+      if (cu) kho.sua('ChinhSach', function (x) { return x.ma === cu.ma; }, o);
+      else {
+        o.ma = 'CS-' + ('00' + (kho.ds('ChinhSach').reduce(function (n, x) { return Math.max(n, so(String(x.ma).slice(3))); }, 0) + 1)).slice(-3);
+        kho.them('ChinhSach', o);
+      }
+      ghiLichSu('ChinhSach', o.ma, cu ? 'sửa' : 'tạo', o.tieuDe + ' — ' + o.trangThai);
+      return o;
+    }
     var BANG = {
       'tongQuan': tongQuan,
       'sanPham.ds': sanPhamDs, 'sanPham.luu': sanPhamLuu, 'sanPham.dongBoWeb': sanPhamDongBoWeb, 'sanPham.tuLink': sanPhamTuLink,
@@ -3569,6 +3598,7 @@ var HienActions = (function () {
       'baoHanh.ds': baoHanhDs, 'baoHanh.luu': baoHanhLuu, 'baoHanh.ketNoi': baoHanhKetNoi,
       'hoaDon.tao': hoaDonTao, 'hoaDon.ds': hoaDonDs, 'hoaDon.chiTiet': hoaDonChiTiet,
       'nghiemThu.viec': nghiemThuViec, 'nghiemThu.nop': nghiemThuNop, 'nghiemThu.chiTiet': nghiemThuChiTiet,
+      'chinhSach.ds': chinhSachDs, 'chinhSach.luu': chinhSachLuu,
       'caiDat.lay': function () { return caiDat(); },
       'caiDat.luu': function (p) {
         Object.keys(p).forEach(function (k) {
@@ -4035,6 +4065,7 @@ var HienIn = (function () {
     box:'M3 6.7 12 2l9 4.7v10.6L12 22l-9-4.7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v3',
     shield:'M12 2q5 3 8 3v6q0 7-8 11-8-4-8-11V5q3 0 8-3zM9 12l2 2 4-5',
     settings:'M9 4l1-2h4l1 2 2 1 2.5-.2 2 3.4L20 10v4l1.5 1.8-2 3.4L17 19l-2 1-1 2h-4l-1-2-2-1-2.5.2-2-3.4L4 14v-4L2.5 8.2l2-3.4L7 5zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
+    book:'M12 6q-3-3-9-2v15q6-1 9 2 3-3 9-2V4q-6-1-9 2v15',
     shop:'M3 11v10h18V11M4 3h16l2 6a3.33 3.33 0 0 1-6.66 0 3.34 3.34 0 0 1-6.68 0A3.33 3.33 0 0 1 2 9zM9 21v-6h6v6',
     add:'M12 5v14M5 12h14', close:'M6 6l12 12M18 6 6 18', next:'m9 6 6 6-6 6',
     back:'M20 12H4m7-7-7 7 7 7', arrow:'M4 12h16m-7-7 7 7-7 7',
@@ -4064,7 +4095,7 @@ var HienIn = (function () {
     const tone = ({
       'Mới':'blue', 'Đã gửi':'blue', 'Đã báo giá':'blue', 'Đã chốt':'green', 'Đang bảo hành':'green', 'Đã lắp đặt':'green',
       'Đã nghiệm thu':'purple', 'Chăm sóc sau bán':'purple', 'Khách yêu cầu sửa':'amber', 'Đang thương lượng':'amber',
-      'Chờ lắp':'amber','Sắp hết hạn':'amber','Hết hạn':'red','Đang xử lý lỗi':'red','Huỷ':'red','Đã thu đủ':'green'
+      'Chờ lắp':'amber','Sắp hết hạn':'amber','Hết hạn':'red','Đang xử lý lỗi':'red','Huỷ':'red','Đã thu đủ':'green','Chưa chốt':'amber'
     })[v] || 'gray';
     return `<span class="tag ${tone}">${esc(v)}</span>`;
   };
@@ -4109,10 +4140,10 @@ var HienIn = (function () {
   const pages = {
     'tong-quan':['Tổng quan','home'], 'bao-gia':['Báo giá','file'], 'hoa-don':['Hoá đơn','receipt'],
     khach:['Khách hàng','users','Khách'], 'san-pham':['Sản phẩm','box'],
-    'bao-hanh':['Thiết bị & bảo hành','shield','Thiết bị'], 'cai-dat':['Cài đặt','settings']
+    'bao-hanh':['Thiết bị & bảo hành','shield','Thiết bị'], 'chinh-sach':['Chính sách','book'], 'cai-dat':['Cài đặt','settings']
   };
   $('nav').innerHTML = Object.entries(pages).map(([id,[label,sym,short]]) =>
-    `<a href="#${id}" aria-label="${esc(label)}">${icon(sym,21)}${short?
+    `<a href="#${id}" class="${id==='chinh-sach'?'wideOnly':''}" aria-label="${esc(label)}">${icon(sym,21)}${short?
       `<span class="full">${esc(label)}</span><span class="short">${esc(short)}</span>`:esc(label)}</a>`).join('');
   $('#shop').innerHTML = icon('shop',21);
   const create = () => btn('new','Tạo báo giá','add','primary');
@@ -4171,7 +4202,7 @@ var HienIn = (function () {
     },delay);
   }
   // Nguồn dữ liệu của từng tab (khoá đệm phải khớp đúng payload ⇒ dùng chung cho nạp trước)
-  const SOURCE = {'tong-quan':'tongQuan','bao-gia':'baoGia.ds',khach:'khach.ds','san-pham':'sanPham.ds','cai-dat':'caiDat.lay'};
+  const SOURCE = {'tong-quan':'tongQuan','bao-gia':'baoGia.ds',khach:'khach.ds','san-pham':'sanPham.ds','chinh-sach':'chinhSach.ds','cai-dat':'caiDat.lay'};
   function nguon(id, f = filters) {
     if (SOURCE[id]) return [SOURCE[id], {}];
     const {q:tim='',trangThai='',ketNoi='',chiCamera=false,conNo=false} = f;
@@ -4352,6 +4383,7 @@ var HienIn = (function () {
       'hoa-don':[btn('goto','Xem báo giá','file','','bao-gia'),'Tìm số hoá đơn, khách, báo giá',toggle('conNo','Còn nợ')],
       khach:[btn('customer','Thêm khách','user','primary'), 'Tìm khách, số điện thoại',filter('tinhTrang','Tình trạng',C.TINH_TRANG_KHACH)+filter('phanLoai','Phân loại',C.PHAN_LOAI_KHACH)],
       'san-pham':[btn('sync','Đồng bộ từ website','sync')+btn('link','Thêm từ link nhà cung cấp','link','primary'), 'Tìm tên, hãng, mã sản phẩm',filter('loai','Loại sản phẩm',C.LOAI_SAN_PHAM)+filter('hidden','Đang bán',['Đã ẩn'])],
+      'chinh-sach':[btn('policy','Thêm chính sách','add','primary'),'Tìm chính sách',filter('trangThai','Đang dùng',C.TRANG_THAI_CHINH_SACH)],
       'bao-hanh':[btn('goto','Xem báo giá','file','','bao-gia'),'Tìm khách, thiết bị, serial',
         filter('ketNoi','Kết nối',C.TRANG_THAI_KET_NOI)+filter('trangThai','Bảo hành',C.TRANG_THAI_BAO_HANH)+toggle('chiCamera','Chỉ camera')]
     };
@@ -4372,15 +4404,16 @@ var HienIn = (function () {
     }
     const {q='', tab='', hidden, ...fields} = filters;
     const data = list.filter(x => (page !== 'san-pham' || x.dangBan !== !!hidden)
+      && (page !== 'chinh-sach' || filters.trangThai || x.trangThai !== 'Ngừng dùng')
       && Object.entries(fields).every(([k,v]) => !v || x[k] === v)
-      && match(q,x.ma,x.ten,x.sdt,x.tenKH,x.diaChi,x.tieuDe,x.ghiChu,x.thietBi,x.viTri,x.serial,x.maBG,x.hang,x.moTa));
+      && match(q,x.ma,x.ten,x.sdt,x.tenKH,x.diaChi,x.tieuDe,x.ghiChu,x.thietBi,x.viTri,x.serial,x.maBG,x.hang,x.moTa,x.noiDung));
     const subset = v => data.filter(x => !v || (groups[v] ? groups[v].includes(x.trangThai) &&
       (v !== 'Doanh số tháng' || x.ngay.slice(0,7) === new Date().toISOString().slice(0,7)) : x.trangThai === v));
     const tabs = page !== 'bao-gia' ? '' : `<div class="tabs">${['',...(groups[tab]?[tab]:[]),...C.TRANG_THAI_BAO_GIA].map(v =>
       `<button data-act="tab" data-val="${v}" aria-pressed="${v===tab}">${v || 'Tất cả'} <em>${subset(v).length}</em></button>`).join('')}</div>`;
     const rows = subset(tab);
-    const render = {'bao-gia':quotes, khach:customers,'san-pham':products}[page];
-    const actions = {'bao-gia':create(),khach:btn('customer','Thêm khách','user'),'san-pham':btn('link','Thêm sản phẩm','add')};
+    const render = {'bao-gia':quotes, khach:customers,'san-pham':products,'chinh-sach':policies}[page];
+    const actions = {'bao-gia':create(),khach:btn('customer','Thêm khách','user'),'san-pham':btn('link','Thêm sản phẩm','add'),'chinh-sach':btn('policy','Thêm chính sách','add')};
     $('#results').className = page==='san-pham' && rows.length ? '' : 'card';
     $('#results').innerHTML = tabs + (rows.length ? render(rows) : list.length ? empty('Không tìm thấy kết quả') : empty('Chưa có dữ liệu',actions[page]));
   }
@@ -4499,10 +4532,19 @@ var HienIn = (function () {
       ['link','Link sản phẩm','text','',true],['anh','Ảnh sản phẩm','text','',true]
     ]),'Lưu sản phẩm',s.ma?btn('hide',s.dangBan?'Ẩn sản phẩm':'Hiện sản phẩm'):''));
   }
+  const policies = data => `<div class="policies">${data.map(p =>
+    `<button data-act="policy" data-val="${esc(p.ma)}"><span><strong>${esc(p.tieuDe)}</strong>${tag(p.trangThai)}</span>
+      <p>${esc(p.noiDung) || '—'}</p>${p.ghiChu?`<small>${esc(p.ghiChu)}</small>`:''}</button>`).join('')}</div>`;
+  function policy(ma) {
+    const p = record = (ma && list.find(x=>x.ma===ma)) || {trangThai:'Chưa chốt'};
+    drawer(p.ma?'Sửa chính sách':'Thêm chính sách', form('policyForm',fields(p,[
+      ['tieuDe','Tên chính sách','text','required maxlength="120"',true],['noiDung','Nội dung','area','',true],
+      ['trangThai','Trạng thái',C.TRANG_THAI_CHINH_SACH,'required',true],['ghiChu','Ghi chú','area','',true]]),'Lưu chính sách'));
+  }
   function settings(c) {
     if (c.tyLeCoc==null || c.tyLeCoc==='') c.tyLeCoc = 30;
     const block = (title, spec) => `<div class="card block"><h2>${title}</h2><div class="fields">${fields(c,spec)}</div></div>`;
-    screen.innerHTML = `<form id="settings">${heading('Cài đặt',submit())}<div class="columns"><div class="stack">
+    screen.innerHTML = `<form id="settings">${heading('Cài đặt',btn('goto','Chính sách','book','narrowOnly','chinh-sach')+submit())}<div class="columns"><div class="stack">
       ${block('Thông tin công ty',[['tenCongTy','Tên công ty','text','required',true],['maSoThue','Mã số thuế'],['dienThoai','Điện thoại','tel'],['diaChi','Địa chỉ','text','',true],['website','Trang web'],['fanpage','Trang Facebook']])}
       ${block('Báo giá & bảo hành',[['giaCongMoiMat','Giá công mỗi mắt (₫)','number','required'],['hieuLucBaoGiaNgay','Hiệu lực (ngày)','number','required'],
         ['tyLeCoc','Tỷ lệ cọc (%)','number','required max="100" step="any"'],['dieuKhoanBaoGia','Điều khoản báo giá','area','',true],['camKetBaoHanh','Cam kết bảo hành','area','',true]])}</div>
@@ -4607,6 +4649,9 @@ var HienIn = (function () {
       case 'productForm':
         await api.goi('sanPham.luu',{...record,...values});
         return refresh('Đã lưu sản phẩm');
+      case 'policyForm':
+        await api.goi('chinhSach.luu',record.ma ? {ma:record.ma,...values} : values);
+        return refresh('Đã lưu chính sách');
       case 'settings':
         sampleQR(values);
         await api.goi('caiDat.luu',values);
@@ -4884,7 +4929,7 @@ var HienIn = (function () {
     invoice:openInvoice,issueInvoice:()=>openInvoice(),closeInvoice:()=>invoice.close(),
     reprint:()=>printInvoice(invoiceDetail),zalo:shareZalo,mark:v=>mark(v),
     new:()=>editor(), quote:v=>editor(v), forClient:()=>editor('',undefined,record),
-    customer, warranty, task, close:()=>panel.close(), goto:v=>go(v),
+    customer, warranty, policy, task, close:()=>panel.close(), goto:v=>go(v),
     reset:()=>go(page),retry:()=>loadPage(page),back:()=>go('bao-gia',filters),
     metric:i=>[()=>go('khach',{tinhTrang:'Mới'}),()=>go('bao-gia',{tab:'Chờ chốt'}),
       ()=>go('bao-gia',{tab:'Doanh số tháng'}),()=>go('bao-hanh',{trangThai:'Sắp hết hạn'}),

@@ -2552,6 +2552,7 @@ var HienCore = (function () {
   'use strict';
 
   // ---------- Danh mục cố định ----------
+  var TRANG_THAI_CHINH_SACH = ['Đã chốt', 'Chưa chốt', 'Ngừng dùng'];
   var TINH_TRANG_KHACH = ['Mới', 'Đã báo giá', 'Đang thương lượng', 'Đã chốt', 'Đã lắp đặt', 'Chăm sóc sau bán', 'Tạm dừng', 'Huỷ'];
   var PHAN_LOAI_KHACH = ['Nhà ở', 'Cửa hàng', 'Văn phòng', 'Nhà xưởng / Kho', 'Quán ăn / Cà phê', 'Trường học', 'Khác'];
   var NGUON_KHACH = ['Zalo', 'Facebook', 'Website', 'Điện thoại', 'Giới thiệu', 'Khách cũ', 'Khác'];
@@ -2861,7 +2862,7 @@ var HienCore = (function () {
   }
 
   return {
-    TINH_TRANG_KHACH: TINH_TRANG_KHACH, PHAN_LOAI_KHACH: PHAN_LOAI_KHACH, NGUON_KHACH: NGUON_KHACH,
+    TRANG_THAI_CHINH_SACH: TRANG_THAI_CHINH_SACH, TINH_TRANG_KHACH: TINH_TRANG_KHACH, PHAN_LOAI_KHACH: PHAN_LOAI_KHACH, NGUON_KHACH: NGUON_KHACH,
     TRANG_THAI_BAO_GIA: TRANG_THAI_BAO_GIA, TRANG_THAI_BAO_HANH: TRANG_THAI_BAO_HANH,
     LOAI_SAN_PHAM: LOAI_SAN_PHAM, LOAI_CO_BAO_HANH: LOAI_CO_BAO_HANH,
     lamTron: lamTron, dinhDangTien: dinhDangTien, tinhBaoGia: tinhBaoGia, docSoTien: docSoTien,
@@ -2896,7 +2897,8 @@ var HienActions = (function () {
     NghiemThu: ['ma', 'maBG', 'maKH', 'ngay', 'kyThuat', 'ungDungXem', 'taiKhoanXem', 'cheDoLuu', 'anh', 'chuKy', 'lichBaoTri', 'trangThai', 'linkXem', 'ipThietBi', 'soDoDay', 'banGiao'],
     HoaDon: ['ma', 'maBG', 'phienBan', 'maKH', 'ngay', 'tong', 'daThu', 'conLai', 'hinhThuc', 'ghiChu', 'linkXem', 'capNhat'],
     LichSu: ['thoiGian', 'nguoi', 'bang', 'ma', 'hanhDong', 'noiDung'],
-    CaiDat: ['khoa', 'giaTri']
+    CaiDat: ['khoa', 'giaTri'],
+    ChinhSach: ['ma', 'tieuDe', 'noiDung', 'trangThai', 'ghiChu', 'capNhat']
   };
 
   var CAI_DAT_MAC_DINH = {
@@ -3313,6 +3315,23 @@ var HienActions = (function () {
     }
 
     var CHI_DOC = /^(tongQuan|caiDat\.lay|[a-zA-Z]+\.(ds|chiTiet))$/;
+    /** Quy định bán hàng nội bộ: không in ra báo giá, không gửi khách; thôi dùng thì đổi trạng thái, không xoá. */
+    function chinhSachDs() { return kho.ds('ChinhSach'); }
+    function chinhSachLuu(p) {
+      var cu = p.ma ? kho.ds('ChinhSach').filter(function (x) { return x.ma === p.ma; })[0] : null;
+      if (p.ma && !cu) throw new Error('Không thấy chính sách ' + p.ma);
+      var o = chonCot('ChinhSach', Object.assign({ noiDung: '', ghiChu: '', trangThai: 'Chưa chốt' }, cu, p, { capNhat: mt.bayGio() }));
+      o.tieuDe = String(o.tieuDe || '').trim();
+      if (!o.tieuDe) throw new Error('Nhập tên chính sách');
+      if (C.TRANG_THAI_CHINH_SACH.indexOf(o.trangThai) < 0) throw new Error('Trạng thái không hợp lệ');
+      if (cu) kho.sua('ChinhSach', function (x) { return x.ma === cu.ma; }, o);
+      else {
+        o.ma = 'CS-' + ('00' + (kho.ds('ChinhSach').reduce(function (n, x) { return Math.max(n, so(String(x.ma).slice(3))); }, 0) + 1)).slice(-3);
+        kho.them('ChinhSach', o);
+      }
+      ghiLichSu('ChinhSach', o.ma, cu ? 'sửa' : 'tạo', o.tieuDe + ' — ' + o.trangThai);
+      return o;
+    }
     var BANG = {
       'tongQuan': tongQuan,
       'sanPham.ds': sanPhamDs, 'sanPham.luu': sanPhamLuu, 'sanPham.dongBoWeb': sanPhamDongBoWeb, 'sanPham.tuLink': sanPhamTuLink,
@@ -3321,6 +3340,7 @@ var HienActions = (function () {
       'baoHanh.ds': baoHanhDs, 'baoHanh.luu': baoHanhLuu, 'baoHanh.ketNoi': baoHanhKetNoi,
       'hoaDon.tao': hoaDonTao, 'hoaDon.ds': hoaDonDs, 'hoaDon.chiTiet': hoaDonChiTiet,
       'nghiemThu.viec': nghiemThuViec, 'nghiemThu.nop': nghiemThuNop, 'nghiemThu.chiTiet': nghiemThuChiTiet,
+      'chinhSach.ds': chinhSachDs, 'chinhSach.luu': chinhSachLuu,
       'caiDat.lay': function () { return caiDat(); },
       'caiDat.luu': function (p) {
         Object.keys(p).forEach(function (k) {
