@@ -3663,9 +3663,9 @@ if (typeof module === 'object' && module.exports) module.exports = HienActions;
   
   <script>
 /**
- * HienDangNhap — màn đăng nhập bằng email cho trang mở qua cổng (?app=crm | ?app=nghiemthu).
+ * HienDangNhap — màn đăng nhập bằng email + mật khẩu cho trang mở qua cổng (?app=crm | ?app=nghiemthu).
  * Máy chủ gắn window.HIEN_CONG = {api, app, linkCrm, linkNghiemThu} (không có mã khoá nào trong trang).
- * Luồng: nhập email ⇒ máy chủ gửi mã 6 số qua thư ⇒ nhập mã ⇒ nhận phiên (lưu localStorage 'hien_phien', 90 ngày).
+ * Luồng: email + mật khẩu ⇒ phiên (lưu localStorage 'hien_phien', 90 ngày). Lần đầu hoặc quên: nhận mã 6 số qua thư rồi đặt mật khẩu mới.
  *   sanSang()  ⇒ Promise<{token, ten, vai, email} | null>   (null: không phải trang cổng)
  *   goiCong(b) ⇒ Promise<{ok, data|loi}>  qua google.script.run.cong (trang Apps Script) hoặc fetch (nơi khác)
  *   thoat()    ⇒ xoá phiên trên máy chủ và trên máy, hiện màn đã đăng xuất
@@ -3698,10 +3698,12 @@ var HienDangNhap = (function () {
     '.dn-the input{box-sizing:border-box;width:100%;height:48px;border:1px solid #CBD5E1;border-radius:12px;padding:0 14px;font:inherit;font-size:16px;outline:none}' +
     '.dn-the input:focus{border-color:#EA6938;box-shadow:0 0 0 4px rgba(234,105,56,.15)}' +
     '.dn-the input.dn-ma{text-align:center;letter-spacing:8px;font-size:24px;font-weight:700}' +
+    '.dn-the .dn-mk{position:relative}.dn-the .dn-mk input{padding-right:64px}.dn-the input+label,.dn-the input[hidden]+label{margin-top:14px}' +
     '.dn-the button,.dn-the a.dn-nut{box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:100%;height:48px;margin-top:14px;border:0;border-radius:12px;' +
     'background:#EA6938;color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer;text-decoration:none}' +
-    '.dn-the button[disabled]{opacity:.6;cursor:wait}.dn-the button.dn-phu{background:transparent;color:#EA6938;margin-top:6px}' +
-    '.dn-loi{min-height:20px;margin-top:10px;color:#DC2626;font-size:13px;text-align:center}';
+    '.dn-the button[disabled]{opacity:.6;cursor:wait}.dn-the button.dn-phu{background:transparent;color:#C2410C;margin-top:6px}' +
+    '.dn-the button.dn-hien{position:absolute;right:4px;top:4px;width:auto;height:40px;margin:0;padding:0 12px;background:transparent;color:#475569;font-size:13px;font-weight:600}' +
+    '.dn-the h1+form{margin-top:20px}.dn-loi:empty{display:none}.dn-loi{margin-top:10px;color:#DC2626;font-size:13px;text-align:center}';
 
   function khung(noiDung) {
     var cu = document.getElementById('dnMan'); if (cu) cu.remove();
@@ -3712,33 +3714,77 @@ var HienDangNhap = (function () {
   }
   function tenApp() { return cong() && cong().app === 'crm' ? 'Hi-en CRM' : 'App nghiệm thu'; }
 
+  /** Băm mật khẩu ngay trên máy (PBKDF2, muối theo email): máy chủ không bao giờ nhận mật khẩu thật. */
+  function bamMatKhau(email, mk) {
+    if (typeof crypto === 'undefined' || !crypto.subtle) return Promise.reject(new Error('Trình duyệt này quá cũ, mở bằng Chrome hoặc Safari mới'));
+    var chu = function (x) { return new TextEncoder().encode(x); };
+    return crypto.subtle.importKey('raw', chu(mk.normalize('NFC')), 'PBKDF2', false, ['deriveBits']).then(function (k) {
+      return crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: chu('hien-camera|' + email.trim().toLowerCase()), iterations: 600000 }, k, 256);
+    }).then(function (o) { return Array.prototype.map.call(new Uint8Array(o), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); });
+  }
+
   function hienForm() {
     return new Promise(function (xong) {
-      var email = '';
-      function buocEmail(loi) {
-        var d = khung('<h1>Đăng nhập ' + tenApp() + '</h1><p>Nhập email đã được cấp quyền. Mã đăng nhập sẽ gửi về email này.</p>' +
-          '<form id="dnF1"><label for="dnEmail">Email</label><input id="dnEmail" type="email" inputmode="email" autocomplete="email" required value="' + esc(email) + '">' +
-          '<button type="submit">Gửi mã đăng nhập</button><div class="dn-loi">' + esc(loi || '') + '</div></form>');
-        var f = d.querySelector('#dnF1'), o = d.querySelector('#dnEmail'); o.focus();
-        f.addEventListener('submit', function (e) {
-          e.preventDefault(); email = o.value.trim(); var b = f.querySelector('button'); b.disabled = true; b.textContent = 'Đang gửi…';
-          goiCong({ action: 'dangNhap.guiMa', payload: { email: email } }).then(moGoi)
-            .then(function () { buocMa(''); }, function (err) { buocEmail(err.message); });
+      var email = (nguoiDung() || {}).email || '';
+      function oMatKhau(id, nhan, kieu) {
+        return '<label for="' + id + '">' + nhan + '</label><div class="dn-mk"><input id="' + id + '" type="password" autocomplete="' + kieu + '" minlength="8" maxlength="100" required>' +
+          '<button type="button" class="dn-hien" aria-label="Hiện mật khẩu">Hiện</button></div>';
+      }
+      function ganHien(d) {
+        d.querySelector('.dn-hien').addEventListener('click', function () {
+          var o = d.querySelector('.dn-mk input'), an = o.type === 'password';
+          o.type = an ? 'text' : 'password'; this.textContent = an ? 'Ẩn' : 'Hiện'; this.setAttribute('aria-label', an ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
         });
       }
-      function buocMa(loi) {
-        var d = khung('<h1>Nhập mã 6 số</h1><p>Nếu <b>' + esc(email) + '</b> đã được cấp quyền, mã sẽ tới trong khoảng một phút. Xem cả hộp thư rác.</p>' +
-          '<form id="dnF2"><label for="dnMa">Mã đăng nhập</label><input id="dnMa" class="dn-ma" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>' +
-          '<button type="submit">Đăng nhập</button><button type="button" class="dn-phu" id="dnLai">Đổi email hoặc gửi lại mã</button><div class="dn-loi">' + esc(loi || '') + '</div></form>');
-        var f = d.querySelector('#dnF2'), o = d.querySelector('#dnMa'); o.focus();
-        d.querySelector('#dnLai').addEventListener('click', function () { buocEmail(''); });
+      /** Chạy một việc: khoá nút, lỗi hiện tại chỗ, giữ nguyên chữ đã nhập. */
+      function chay(d, nut, dangLam, viec) {
+        var chuCu = nut.textContent, loi = d.querySelector('.dn-loi'), ds = d.querySelectorAll('button');
+        function khoa(x) { ds.forEach(function (b) { b.disabled = x; }); nut.textContent = x ? dangLam : chuCu; }
+        loi.textContent = ''; khoa(true);
+        return viec().then(function (kq) { khoa(false); return kq; }, function (err) { khoa(false); loi.textContent = err.message; throw err; });
+      }
+      function vao(d, u) { luu(u); d.remove(); xong(u); }
+
+      function buocVao() {
+        var d = khung('<h1>Đăng nhập ' + tenApp() + '</h1>' +
+          '<form id="dnF1"><label for="dnEmail">Email</label><input id="dnEmail" type="email" inputmode="email" autocomplete="username" required value="' + esc(email) + '">' +
+          oMatKhau('dnMk', 'Mật khẩu', 'current-password') +
+          '<button type="submit">Đăng nhập</button><button type="button" class="dn-phu" id="dnQuen">Lần đầu hoặc quên mật khẩu</button><div class="dn-loi" role="alert"></div></form>');
+        var f = d.querySelector('#dnF1'), oE = d.querySelector('#dnEmail'), oM = d.querySelector('#dnMk');
+        ganHien(d); (email ? oM : oE).focus();
         f.addEventListener('submit', function (e) {
-          e.preventDefault(); var b = f.querySelector('button'); b.disabled = true; b.textContent = 'Đang kiểm…';
-          goiCong({ action: 'dangNhap.xacNhan', payload: { email: email, ma: o.value } }).then(moGoi)
-            .then(function (u) { luu(u); d.remove(); xong(u); }, function (err) { buocMa(err.message); });
+          e.preventDefault(); email = oE.value.trim();
+          chay(d, f.querySelector('[type=submit]'), 'Đang kiểm…', function () {
+            return bamMatKhau(email, oM.value).then(function (h) { return goiCong({ action: 'dangNhap.matKhau', payload: { email: email, matKhau: h } }); }).then(moGoi);
+          }).then(function (u) { vao(d, u); }, function () { oM.select(); });
+        });
+        d.querySelector('#dnQuen').addEventListener('click', function () {
+          if (!oE.reportValidity()) return;
+          email = oE.value.trim();
+          chay(d, this, 'Đang gửi mã…', function () {
+            return goiCong({ action: 'dangNhap.guiMa', payload: { email: email } }).then(function (kq) {
+              if (kq && !kq.ok && /Vừa gửi mã/.test(kq.loi)) return; // mã vừa gửi còn dùng được
+              moGoi(kq);
+            });
+          }).then(buocDat, function () { });
         });
       }
-      buocEmail('');
+      function buocDat() {
+        var d = khung('<h1>Đặt mật khẩu</h1><p>Nếu <b>' + esc(email) + '</b> đã được cấp quyền, mã 6 số sẽ tới trong khoảng một phút. Xem cả hộp thư rác.</p>' +
+          '<form id="dnF2"><label for="dnMa">Mã 6 số</label><input id="dnMa" class="dn-ma" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>' +
+          '<input type="email" autocomplete="username" value="' + esc(email) + '" hidden>' + oMatKhau('dnMkMoi', 'Mật khẩu mới (từ 8 ký tự)', 'new-password') +
+          '<button type="submit">Lưu và đăng nhập</button><button type="button" class="dn-phu" id="dnLai">Quay lại</button><div class="dn-loi" role="alert"></div></form>');
+        var f = d.querySelector('#dnF2'), o = d.querySelector('#dnMa'), oM = d.querySelector('#dnMkMoi');
+        ganHien(d); o.focus();
+        d.querySelector('#dnLai').addEventListener('click', buocVao);
+        f.addEventListener('submit', function (e) {
+          e.preventDefault();
+          chay(d, f.querySelector('[type=submit]'), 'Đang lưu…', function () {
+            return bamMatKhau(email, oM.value).then(function (h) { return goiCong({ action: 'dangNhap.xacNhan', payload: { email: email, ma: o.value, matKhau: h } }); }).then(moGoi);
+          }).then(function (u) { vao(d, u); }, function () { o.select(); });
+        });
+      }
+      buocVao();
     });
   }
 
@@ -4589,7 +4635,7 @@ var HienIn = (function () {
     } catch (e) { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
   }
   function showNewAccount(t) {
-    drawer('Đã thêm ' + t.ten, `<div class="stack acc-new"><p>Gửi đường dẫn này cho <b>${esc(t.ten)}</b> (${esc(roleName(t.vai))}). Mở trên điện thoại hoặc máy tính, nhập <b>${esc(t.email)}</b> rồi nhập mã 6 số gửi về email đó.</p>
+    drawer('Đã thêm ' + t.ten, `<div class="stack acc-new"><p>Gửi đường dẫn này cho <b>${esc(t.ten)}</b> (${esc(roleName(t.vai))}). Mở trên điện thoại hoặc máy tính, nhập <b>${esc(t.email)}</b>, bấm <b>Lần đầu hoặc quên mật khẩu</b>, lấy mã 6 số trong email rồi đặt mật khẩu.</p>
       <textarea readonly rows="3" id="accLink">${esc(t.link)}</textarea>
       <button type="button" class="primary" id="accCopy">${icon('link')}Chép đường dẫn</button>
       <p class="muted">Đường dẫn dùng chung, không chứa mật khẩu. Gỡ người này là mọi thiết bị của họ bị đăng xuất.</p></div>`);
