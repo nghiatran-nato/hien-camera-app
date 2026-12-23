@@ -1,5 +1,5 @@
 // TỰ SINH bởi tools/dung-tinh.js — mạng trước, mất mạng thì dùng bản đã lưu
-const CACHE = 'hien-nt-tinh-mxzpjrw8', TEP = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
+const CACHE = 'hien-nt-tinh-mxzpmicy', TEP = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(TEP)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ds => Promise.all(ds.filter(d => d.startsWith('hien-nt-tinh-') && d !== CACHE).map(d => caches.delete(d)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

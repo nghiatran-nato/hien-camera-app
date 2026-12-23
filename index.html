@@ -3684,7 +3684,7 @@ var HienDangNhap = (function () {
   function moGoi(kq) { if (kq && kq.ok) return kq.data; throw new Error((kq && kq.loi) || 'Lỗi không rõ'); }
   function token() { try { return localStorage.getItem(KHOA) || ''; } catch (e) { return ''; } }
   function luu(u) {
-    try { localStorage.setItem(KHOA, u.token); localStorage.setItem(NGUOI, JSON.stringify({ ten: u.ten, vai: u.vai, email: u.email, chu: !!u.chu })); } catch (e) { }
+    try { localStorage.setItem(KHOA, u.token); localStorage.setItem(NGUOI, JSON.stringify({ ten: u.ten, vai: u.vai, email: u.email, full: !!u.full })); } catch (e) { }
   }
   function xoa() { try { localStorage.removeItem(KHOA); localStorage.removeItem(NGUOI); localStorage.removeItem('hien_dem'); } catch (e) { } } // hien_dem: dữ liệu đệm của HienAPI
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
@@ -3803,7 +3803,7 @@ var HienDangNhap = (function () {
     // Máy đã đăng nhập ⇒ vào ngay, kiểm phiên phía sau (lệnh lấy dữ liệu đầu tiên cũng tự đá ra nếu phiên đã bị gỡ)
     if (tk && daCo && daCo.vai) {
       goiCong({ token: tk, action: 'phien.toi' }).then(function (kq) {
-        if (kq && kq.ok) { luu(Object.assign({ token: tk }, kq.data)); if (kq.data.vai !== daCo.vai || !!kq.data.chu !== !!daCo.chu) location.reload(); }
+        if (kq && kq.ok) { luu(Object.assign({ token: tk }, kq.data)); if (kq.data.vai !== daCo.vai || !!kq.data.full !== !!daCo.full) location.reload(); }
         else if (kq && kq.canDangNhap) thoat();
       }, function () { });
       return Promise.resolve({ token: tk, ten: daCo.ten, vai: daCo.vai, email: daCo.email });
@@ -4599,9 +4599,9 @@ var HienIn = (function () {
     preview();
     loadAccounts();
   }
-  // ---- Tài khoản quản trị / kỹ thuật viên: chỉ chủ cửa hàng thêm, gỡ được (CRM gốc hoặc đăng nhập bằng email chủ) ----
+  // ---- Tài khoản quản trị / kỹ thuật viên: chỉ Admin toàn quyền thêm, gỡ được ----
   const demoAccounts = [{id:'demo1',ten:'Chị Hiền',email:'hien@gmail.com',vai:'ADMIN',tao:'2026-12-21 10:00',soPhien:1},{id:'demo2',ten:'Anh Tuấn',email:'tuan.ktv@gmail.com',vai:'KTV',tao:'2026-12-21 10:05',soPhien:0}];
-  const isOwner = () => api.cheDo() === 'apps-script' || api.cheDo() === 'mock' || !!((api.nguoiDung && api.nguoiDung()) || {}).chu;
+  const isOwner = () => api.cheDo() === 'apps-script' || api.cheDo() === 'mock' || !!((api.nguoiDung && api.nguoiDung()) || {}).full;
   function heThong(action, p = {}) {
     if (api.cheDo() !== 'mock') return api.goi(action, p);
     if (action === 'heThong.dsTaiKhoan') return Promise.resolve(demoAccounts.slice());
@@ -4613,30 +4613,30 @@ var HienIn = (function () {
     demoAccounts.push(t);
     return Promise.resolve({...t, link:'https://script.google.com/macros/s/…/exec?app=' + (p.vai === 'KTV' ? 'nghiemthu' : 'crm')});
   }
-  const roleName = v => v === 'KTV' ? 'Kỹ thuật viên' : 'Quản trị';
+  const roleName = t => !t ? '' : t.vai === 'KTV' ? 'Kỹ thuật viên' : t.full || t.vai === 'FULL' ? 'Admin' : 'Quản lý';
   function accountsCard() {
     const me = api.nguoiDung && api.nguoiDung();
     const logout = `<button type="button" class="plain" id="accLogout">${icon('back')}Đăng xuất</button>`;
-    if (!isOwner()) return `<div class="card block accounts"><h2>Tài khoản</h2><p class="muted">Đang đăng nhập: <b>${esc(me ? me.ten : '')}</b>${me && me.email ? ' · ' + esc(me.email) : ''} · ${esc(roleName(me && me.vai))}. Chỉ chủ cửa hàng thêm hoặc gỡ người dùng.</p>
+    if (!isOwner()) return `<div class="card block accounts"><h2>Tài khoản</h2><p class="muted">Đang đăng nhập: <b>${esc(me ? me.ten : '')}</b>${me && me.email ? ' · ' + esc(me.email) : ''} · ${esc(roleName(me))}. Chỉ Admin thêm hoặc gỡ người dùng.</p>
       ${logout}</div>`;
     return `<div class="card block accounts"><h2>Tài khoản</h2>
       <form id="accAdd" class="acc-add"><input name="email" type="email" inputmode="email" required maxlength="120" placeholder="Email người dùng" aria-label="Email người dùng">
       <input name="ten" maxlength="60" placeholder="Tên gọi" aria-label="Tên gọi">
-      <select name="vai" aria-label="Vai"><option value="ADMIN">Quản trị</option><option value="KTV">Kỹ thuật viên</option></select>
+      <select name="vai" aria-label="Vai"><option value="FULL">Admin (toàn quyền)</option><option value="ADMIN" selected>Quản lý</option><option value="KTV">Kỹ thuật viên</option></select>
       <button class="primary" type="submit">${icon('add')}Thêm</button></form>
       <div id="accList">${skeleton}</div>${me ? logout : ''}</div>`;
   }
   async function loadAccounts() {
-    const box = $('#accList'); if (!box) return;
+    const box = $('#accList'), me = api.nguoiDung && api.nguoiDung(); if (!box) return;
     try {
       const ds = await heThong('heThong.dsTaiKhoan');
-      box.innerHTML = ds.length ? `<ul class="acc-list">${ds.map(t => `<li>${avatar(t.ten)}<div><b>${esc(t.ten)}</b><small>${esc(t.email || '')}${t.email ? ' · ' : ''}${t.chu ? 'Chủ cửa hàng' : esc(roleName(t.vai))} · ${t.soPhien ? 'đã đăng nhập ' + t.soPhien + ' thiết bị' : 'chưa đăng nhập'}</small></div>
-        ${t.chu ? '' : `<button type="button" class="plain" data-acc-del="${esc(t.id)}" data-acc-ten="${esc(t.ten)}">${icon('trash')}Gỡ</button>`}</li>`).join('')}</ul>`
+      box.innerHTML = ds.length ? `<ul class="acc-list">${ds.map(t => `<li>${avatar(t.ten)}<div><b>${esc(t.ten)}</b><small>${esc(t.email || '')}${t.email ? ' · ' : ''}${esc(roleName(t))} · ${t.soPhien ? 'đã đăng nhập ' + t.soPhien + ' thiết bị' : 'chưa đăng nhập'}</small></div>
+        ${t.chu || (me && t.email === me.email) ? '' : `<button type="button" class="plain" data-acc-del="${esc(t.id)}" data-acc-ten="${esc(t.ten)}">${icon('trash')}Gỡ</button>`}</li>`).join('')}</ul>`
         : '<p class="muted">Chưa có người dùng nào ngoài chủ cửa hàng.</p>';
     } catch (e) { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
   }
   function showNewAccount(t) {
-    drawer('Đã thêm ' + t.ten, `<div class="stack acc-new"><p>Gửi đường dẫn này cho <b>${esc(t.ten)}</b> (${esc(roleName(t.vai))}). Mở trên điện thoại hoặc máy tính, nhập <b>${esc(t.email)}</b>, bấm <b>Lần đầu hoặc quên mật khẩu</b>, lấy mã 6 số trong email rồi đặt mật khẩu.</p>
+    drawer('Đã thêm ' + t.ten, `<div class="stack acc-new"><p>Gửi đường dẫn này cho <b>${esc(t.ten)}</b> (${esc(roleName(t))}). Mở trên điện thoại hoặc máy tính, nhập <b>${esc(t.email)}</b>, bấm <b>Lần đầu hoặc quên mật khẩu</b>, lấy mã 6 số trong email rồi đặt mật khẩu.</p>
       <textarea readonly rows="3" id="accLink">${esc(t.link)}</textarea>
       <button type="button" class="primary" id="accCopy">${icon('link')}Chép đường dẫn</button>
       <p class="muted">Đường dẫn dùng chung, không chứa mật khẩu. Gỡ người này là mọi thiết bị của họ bị đăng xuất.</p></div>`);
