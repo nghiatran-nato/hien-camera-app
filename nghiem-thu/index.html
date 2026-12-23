@@ -3575,7 +3575,7 @@ var HienDangNhap = (function () {
   function moGoi(kq) { if (kq && kq.ok) return kq.data; throw new Error((kq && kq.loi) || 'Lỗi không rõ'); }
   function token() { try { return localStorage.getItem(KHOA) || ''; } catch (e) { return ''; } }
   function luu(u) {
-    try { localStorage.setItem(KHOA, u.token); localStorage.setItem(NGUOI, JSON.stringify({ ten: u.ten, vai: u.vai, email: u.email })); } catch (e) { }
+    try { localStorage.setItem(KHOA, u.token); localStorage.setItem(NGUOI, JSON.stringify({ ten: u.ten, vai: u.vai, email: u.email, chu: !!u.chu })); } catch (e) { }
   }
   function xoa() { try { localStorage.removeItem(KHOA); localStorage.removeItem(NGUOI); localStorage.removeItem('hien_dem'); } catch (e) { } } // hien_dem: dữ liệu đệm của HienAPI
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
@@ -3694,13 +3694,13 @@ var HienDangNhap = (function () {
     // Máy đã đăng nhập ⇒ vào ngay, kiểm phiên phía sau (lệnh lấy dữ liệu đầu tiên cũng tự đá ra nếu phiên đã bị gỡ)
     if (tk && daCo && daCo.vai) {
       goiCong({ token: tk, action: 'phien.toi' }).then(function (kq) {
-        if (kq && kq.ok) { luu({ token: tk, ten: kq.data.ten, vai: kq.data.vai, email: kq.data.email }); if (kq.data.vai !== daCo.vai) location.reload(); }
+        if (kq && kq.ok) { luu(Object.assign({ token: tk }, kq.data)); if (kq.data.vai !== daCo.vai || !!kq.data.chu !== !!daCo.chu) location.reload(); }
         else if (kq && kq.canDangNhap) thoat();
       }, function () { });
       return Promise.resolve({ token: tk, ten: daCo.ten, vai: daCo.vai, email: daCo.email });
     }
     var thu = tk ? goiCong({ token: tk, action: 'phien.toi' }).then(function (kq) {
-      if (kq && kq.ok) { var u = { token: tk, ten: kq.data.ten, vai: kq.data.vai, email: kq.data.email }; luu(u); return u; }
+      if (kq && kq.ok) { var u = Object.assign({ token: tk }, kq.data); luu(u); return u; }
       xoa(); return null; // phiên hết hạn hoặc đã bị gỡ
     }, function () { return null; }) : Promise.resolve(null);
     return thu.then(function (u) { return u || hienForm(); });

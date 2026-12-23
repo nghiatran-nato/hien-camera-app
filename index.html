@@ -50,10 +50,10 @@ strong { font-weight:600 }
 small { display:block; font-size:13px; color:var(--muted); font-weight:400; margin-top:3px }
 header,.between { justify-content:space-between }
 .actions,.toolbar,.chips,.states,footer { flex-wrap:wrap }
-aside { display:flex; flex-direction:column; position:fixed; inset:0 auto 0 0; width:var(--rail); background:#fff; border-right:1px solid var(--line); padding:0 16px; z-index:5; overflow:hidden auto }
-.brand { display:flex; align-items:center; gap:7px; color:var(--ink); margin:28px 0 42px 7px; align-self:flex-start }
+aside { display:flex; flex-direction:column; position:fixed; inset:0 auto 0 0; width:var(--rail); background:#fff; border-right:1px solid var(--line); padding:0 16px; z-index:5; overflow:hidden auto; scrollbar-width:thin }
+.brand { display:flex; align-items:center; gap:7px; color:var(--ink); margin:28px 0 42px 7px; max-width:calc(100% - 7px); align-self:flex-start }
 .brand:hover,nav a:hover,.call:hover { text-decoration:none }
-.brand img { display:block; width:168px; height:auto }
+.brand img { display:block; width:168px; max-width:100%; height:auto }
 .brand b { font-size:26px; font-weight:900; line-height:1.1; letter-spacing:-1px }
 .brand i { font-style:normal; color:var(--brand) }
 .brand small { font-size:11px; margin:3px 0 0; letter-spacing:3.2px; font-weight:700; color:inherit }
@@ -3684,7 +3684,7 @@ var HienDangNhap = (function () {
   function moGoi(kq) { if (kq && kq.ok) return kq.data; throw new Error((kq && kq.loi) || 'Lỗi không rõ'); }
   function token() { try { return localStorage.getItem(KHOA) || ''; } catch (e) { return ''; } }
   function luu(u) {
-    try { localStorage.setItem(KHOA, u.token); localStorage.setItem(NGUOI, JSON.stringify({ ten: u.ten, vai: u.vai, email: u.email })); } catch (e) { }
+    try { localStorage.setItem(KHOA, u.token); localStorage.setItem(NGUOI, JSON.stringify({ ten: u.ten, vai: u.vai, email: u.email, chu: !!u.chu })); } catch (e) { }
   }
   function xoa() { try { localStorage.removeItem(KHOA); localStorage.removeItem(NGUOI); localStorage.removeItem('hien_dem'); } catch (e) { } } // hien_dem: dữ liệu đệm của HienAPI
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
@@ -3803,13 +3803,13 @@ var HienDangNhap = (function () {
     // Máy đã đăng nhập ⇒ vào ngay, kiểm phiên phía sau (lệnh lấy dữ liệu đầu tiên cũng tự đá ra nếu phiên đã bị gỡ)
     if (tk && daCo && daCo.vai) {
       goiCong({ token: tk, action: 'phien.toi' }).then(function (kq) {
-        if (kq && kq.ok) { luu({ token: tk, ten: kq.data.ten, vai: kq.data.vai, email: kq.data.email }); if (kq.data.vai !== daCo.vai) location.reload(); }
+        if (kq && kq.ok) { luu(Object.assign({ token: tk }, kq.data)); if (kq.data.vai !== daCo.vai || !!kq.data.chu !== !!daCo.chu) location.reload(); }
         else if (kq && kq.canDangNhap) thoat();
       }, function () { });
       return Promise.resolve({ token: tk, ten: daCo.ten, vai: daCo.vai, email: daCo.email });
     }
     var thu = tk ? goiCong({ token: tk, action: 'phien.toi' }).then(function (kq) {
-      if (kq && kq.ok) { var u = { token: tk, ten: kq.data.ten, vai: kq.data.vai, email: kq.data.email }; luu(u); return u; }
+      if (kq && kq.ok) { var u = Object.assign({ token: tk }, kq.data); luu(u); return u; }
       xoa(); return null; // phiên hết hạn hoặc đã bị gỡ
     }, function () { return null; }) : Promise.resolve(null);
     return thu.then(function (u) { return u || hienForm(); });
@@ -4599,9 +4599,9 @@ var HienIn = (function () {
     preview();
     loadAccounts();
   }
-  // ---- Tài khoản quản trị / kỹ thuật viên: chỉ chủ tài khoản Google (CRM gốc) thêm, gỡ được ----
+  // ---- Tài khoản quản trị / kỹ thuật viên: chỉ chủ cửa hàng thêm, gỡ được (CRM gốc hoặc đăng nhập bằng email chủ) ----
   const demoAccounts = [{id:'demo1',ten:'Chị Hiền',email:'hien@gmail.com',vai:'ADMIN',tao:'2026-12-21 10:00',soPhien:1},{id:'demo2',ten:'Anh Tuấn',email:'tuan.ktv@gmail.com',vai:'KTV',tao:'2026-12-21 10:05',soPhien:0}];
-  const isOwner = () => api.cheDo() === 'apps-script' || api.cheDo() === 'mock';
+  const isOwner = () => api.cheDo() === 'apps-script' || api.cheDo() === 'mock' || !!((api.nguoiDung && api.nguoiDung()) || {}).chu;
   function heThong(action, p = {}) {
     if (api.cheDo() !== 'mock') return api.goi(action, p);
     if (action === 'heThong.dsTaiKhoan') return Promise.resolve(demoAccounts.slice());
@@ -4616,21 +4616,22 @@ var HienIn = (function () {
   const roleName = v => v === 'KTV' ? 'Kỹ thuật viên' : 'Quản trị';
   function accountsCard() {
     const me = api.nguoiDung && api.nguoiDung();
+    const logout = `<button type="button" class="plain" id="accLogout">${icon('back')}Đăng xuất</button>`;
     if (!isOwner()) return `<div class="card block accounts"><h2>Tài khoản</h2><p class="muted">Đang đăng nhập: <b>${esc(me ? me.ten : '')}</b>${me && me.email ? ' · ' + esc(me.email) : ''} · ${esc(roleName(me && me.vai))}. Chỉ chủ cửa hàng thêm hoặc gỡ người dùng.</p>
-      <button type="button" class="plain" id="accLogout">${icon('back')}Đăng xuất</button></div>`;
+      ${logout}</div>`;
     return `<div class="card block accounts"><h2>Tài khoản</h2>
       <form id="accAdd" class="acc-add"><input name="email" type="email" inputmode="email" required maxlength="120" placeholder="Email người dùng" aria-label="Email người dùng">
-      <input name="ten" maxlength="60" placeholder="Tên gọi (không bắt buộc)" aria-label="Tên gọi">
+      <input name="ten" maxlength="60" placeholder="Tên gọi" aria-label="Tên gọi">
       <select name="vai" aria-label="Vai"><option value="ADMIN">Quản trị</option><option value="KTV">Kỹ thuật viên</option></select>
       <button class="primary" type="submit">${icon('add')}Thêm</button></form>
-      <div id="accList">${skeleton}</div></div>`;
+      <div id="accList">${skeleton}</div>${me ? logout : ''}</div>`;
   }
   async function loadAccounts() {
     const box = $('#accList'); if (!box) return;
     try {
       const ds = await heThong('heThong.dsTaiKhoan');
-      box.innerHTML = ds.length ? `<ul class="acc-list">${ds.map(t => `<li>${avatar(t.ten)}<div><b>${esc(t.ten)}</b><small>${esc(t.email || '')}${t.email ? ' · ' : ''}${esc(roleName(t.vai))} · ${t.soPhien ? 'đã đăng nhập ' + t.soPhien + ' thiết bị' : 'chưa đăng nhập'}</small></div>
-        <button type="button" class="plain" data-acc-del="${esc(t.id)}" data-acc-ten="${esc(t.ten)}">${icon('trash')}Gỡ</button></li>`).join('')}</ul>`
+      box.innerHTML = ds.length ? `<ul class="acc-list">${ds.map(t => `<li>${avatar(t.ten)}<div><b>${esc(t.ten)}</b><small>${esc(t.email || '')}${t.email ? ' · ' : ''}${t.chu ? 'Chủ cửa hàng' : esc(roleName(t.vai))} · ${t.soPhien ? 'đã đăng nhập ' + t.soPhien + ' thiết bị' : 'chưa đăng nhập'}</small></div>
+        ${t.chu ? '' : `<button type="button" class="plain" data-acc-del="${esc(t.id)}" data-acc-ten="${esc(t.ten)}">${icon('trash')}Gỡ</button>`}</li>`).join('')}</ul>`
         : '<p class="muted">Chưa có người dùng nào ngoài chủ cửa hàng.</p>';
     } catch (e) { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
   }
